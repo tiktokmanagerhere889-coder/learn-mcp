@@ -1,75 +1,71 @@
-# Step 02: Designing Good Tools
+# Step 03: Resources and Prompts: The Other Two MCP Primitives
 
-Learn to design tools that models use correctly. That means clear names and descriptions, tight input schemas, structured outputs, sensible granularity, and annotations that tell the host which tools are safe.
+Tools are only one of the three things an MCP server can offer. **Resources** are data with a fixed address (a URI) that the host app can read and attach to the conversation, and **prompts** are ready-made message templates a person picks, often from a slash menu. In this step your notes server publishes each note as a resource and offers one prompt, "summarize my notes", so you learn when a feature should be a tool, a resource or a prompt. Prompts are still part of the MCP spec, but few servers use them today, and MCP's maintainers say they have mostly fallen out of use. So this step keeps them small, and step 10 shows the modern way to ship reusable know-how: skills served over MCP. Resources matter more than ever, because widgets (`ui://`) and skills (`skill://`) are both built on them.
 
-> 🏬 **Stockroom's ask:** Stockroom's first feature is account notes for its customers' sales reps ("called Ali at Karachi Foods, wants a price list on Friday"). Before any of it is real data, Stockroom wants notes tools the model calls correctly every time, because a wrong call in front of a customer's staff costs trust.
+> 🏬 **Stockroom's ask:** Reps want to attach an account's notes to a chat, and managers want one ready-made way to ask for a summary of the week's notes. That is a resource and a prompt, not another tool.
 
 ## Learn first
 
 This bootcamp is the hands-on companion to [The AI Agent Factory](https://agentfactory.panaversity.org/). Study these lessons from the book **before** you start building this step:
 
-- [17.2 How does the model pick the right tool?](https://agentfactory.panaversity.org/building-ai-workers/connectors-and-mcp/a-tool-is-its-description/). The model chooses tools from their names, descriptions and schemas.
-- [17.3 What should a tool say when it fails?](https://agentfactory.panaversity.org/building-ai-workers/connectors-and-mcp/errors-that-say-what-to-do-next/). Writing errors the model can recover from.
-- [14.5 What a schema holds, and what it lets through](https://agentfactory.panaversity.org/building-ai-workers/structuring-programs/schema-rules/). Validating input with Zod-style schemas.
-- [17.4 What if a different copy answers the next call?](https://agentfactory.panaversity.org/building-ai-workers/connectors-and-mcp/stateless-servers/). Why tools on Workers must not keep state between calls.
-- [17.7 What if a record tells the AI what to do?](https://agentfactory.panaversity.org/building-ai-workers/connectors-and-mcp/untrusted-output/). What a tool should and should not return.
+- [17.1 How does an AI app ask a connector for help?](https://agentfactory.panaversity.org/building-ai-workers/connectors-and-mcp/mcp-in-one-picture/). Where tools, resources and prompts sit between the AI app and the server.
+- [Field guide F8, The protocol in detail](https://agentfactory.panaversity.org/building-ai-workers/connectors-and-mcp/field-guide-connectors/#f8-the-protocol-in-detail). Resources (data with a fixed name that the host decides to use) and prompts (templates a person picks).
+- [17.2 How does the model pick the right tool?](https://agentfactory.panaversity.org/building-ai-workers/connectors-and-mcp/a-tool-is-its-description/). The model chooses tools; compare that with who chooses resources and prompts.
+- *Optional:* [20.11 How does a skill travel with the connector?](https://agentfactory.panaversity.org/building-ai-workers/mcp-apps/skills-that-travel-with-the-server/). A later use of resources: skills are served as `skill://` resources and read with `resources/read`.
 
 **Official docs.** Keep these open while you build:
 
-- [MCP: Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools). Structured output, annotations and tool errors in the spec.
-- [MCP security best practices](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices). What a tool should never trust or return.
-- [Cloudflare Workers KV](https://developers.cloudflare.com/kv/). Where this step stores the notes.
-- [Cloudflare Workers: limits](https://developers.cloudflare.com/workers/platform/limits/). CPU, memory and request limits your tools must fit in.
+- [MCP: Resources](https://modelcontextprotocol.io/specification/2026-07-28/server/resources). Resource URIs, templates, `resources/list` and `resources/read`.
+- [MCP: Prompts](https://modelcontextprotocol.io/specification/2026-07-28/server/prompts). Prompt templates, arguments and `prompts/get`.
+- [MCP: Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools). For comparing the three primitives.
 
 ## Why this step matters
 
-A server is only as good as the model's ability to use it. Poorly described or overly broad tools lead to wrong calls, wasted tokens and confused users. Tool design matters more than anything else in this bootcamp, and the later steps (database, UI, tasks) all depend on it.
+Putting everything behind tools works, but it isn't always the best design. Reference data the user wants to attach (a policy, a note, a price list) reads better as a resource, and a task users repeat ("prepare a weekly summary") can be a prompt they pick, although for most procedures a skill (step 10) now does that job better. Knowing all three primitives lets you design servers that feel natural in Claude and ChatGPT, and later steps reuse resources for widgets (`ui://`) and skills (`skill://`).
 
-## Why this technology in an MCP server: Good tool design, and Workers KV for shared state
+## Why this technology in an MCP server: resources and prompts
 
-- **What it is.** Tools are the functions your server offers, each described by a name, a description and an input schema. Workers KV is Cloudflare's key-value store, readable from every copy of your Worker.
-- **Why an MCP server uses it.** The model never reads your code. It chooses and calls tools only from their names, descriptions and schemas, so tool design *is* the interface of an MCP server. And because Cloudflare may run many copies of your Worker, any data that must survive between tool calls needs a shared store, not the Worker's memory.
-- **What it solves.** Well-designed tools mean fewer wrong calls, fewer wasted tokens and safer confirmations, since annotations tell the host which tools change data. KV keeps the notes alive across requests and copies.
-- **Alternatives.** For storage: D1 or Postgres (more than a notes demo needs, and used for real data from step 5), or Durable Objects when data must be strongly consistent (step 11). There is no alternative to good tool design.
+- **What it is.** Resources are read-only data a server exposes at a URI, such as `note://42`. Prompts are named message templates with arguments that a person chooses to run.
+- **Why an MCP server uses it.** The three primitives are controlled by different parties: the **model** chooses tools, the **app or user** chooses resources to attach, and the **user** chooses prompts. Matching each feature to the right primitive gives the user control where they expect it.
+- **What it solves.** Tools that only fetch static data, long instructions users have to retype, and context the user wants to add on purpose rather than leaving it to the model.
+- **Alternatives.** A read-only tool instead of a resource (works everywhere, but the model decides when to use it), or a skill instead of a prompt (step 10), which is now the usual choice for reusable procedures. Client support for resources and prompts varies, so check how each client shows them.
 
-**In the Agent Factory Stack.** Well-described tools are the business capabilities a connector-native app exposes in place of a website and a REST API, and Workers KV is the first Cloudflare service you add. See [From a traditional app to a connector-native app](../docs/agent-factory-stack.md#from-a-traditional-app-to-a-connector-native-app) in the stack guide.
+**In the Agent Factory Stack.** Resources and prompts complete the MCP layer through which AI clients reach your app. See [The stack at a glance](../docs/agent-factory-stack.md#the-stack-at-a-glance) in the stack guide.
 
 ## What you will learn
 
-- Write tool names and descriptions that help the model pick the right tool
-- Use precise input schemas (enums, required fields, formats) to prevent bad calls
-- Return structured content alongside human-readable text
-- Choose the right granularity: when to split a tool and when to combine
-- Use tool annotations (`readOnlyHint`, `destructiveHint` and friends) so hosts can make safe permission choices
-- Return useful, recoverable errors instead of throwing opaque failures
-- Keep the server stateless: store data where every copy of the Worker can read it, never in the Worker's memory
+- Explain the three MCP primitives and who controls each one
+- Publish notes as resources, with a resource template for `note://{id}`
+- Add one prompt with an argument (`summarize_notes`), and explain why skills have largely taken over the job prompts were meant for
+- Notify clients when the resource list changes
+- Decide whether a feature should be a tool, a resource or a prompt
+- See how Claude and ChatGPT show resources and prompts today
 
 ## What you will build
 
-We refactor the step 1 server into a small "notes" toolset (`list_notes`, `get_note`, `create_note`, `delete_note`) stored in Cloudflare Workers KV, then compare a badly designed version against a well-designed one.
+The step 2 notes server, now also listing each note as a resource (`note://{id}`, with the note's text as its content) and offering one prompt, `summarize_notes` (optionally for a tag). The notes tools stay, so the same data is reachable all three ways.
 
 ## Key concepts
 
-- **Descriptions are prompts**: The model reads them to decide what to call.
-- **Schemas are guardrails**: Constrain inputs so invalid calls fail early and clearly.
-- **Structured output**: Machine-readable results the model and the UI can both use.
-- **Annotations**: Hints about side effects that hosts use for confirmation prompts.
-- **Stateless servers**: Cloudflare may run many copies of your Worker, so anything kept in memory can vanish between calls. The notes go in Workers KV, a key-value store every copy can read. KV is eventually consistent (a change can take up to a minute to reach other regions), which is fine for notes. Business data moves to Postgres in step 5.
+- **Resource**: Read-only data at a URI that the host app or user chooses to attach.
+- **Resource template**: A URI pattern such as `note://{id}` that covers many resources.
+- **Prompt**: A named message template, with arguments, that a person picks to start a task.
+- **Who controls what**: The model picks tools, the app or user picks resources, and the user picks prompts.
+- **Prompts today**: Still in the spec and not deprecated, but rarely used. Servers now ship reusable procedures as skills over MCP (step 10), which the model loads when it needs them.
+- **List-changed notification**: A message telling clients that the list of resources or prompts has changed.
 
 ## Outline
 
-1. Anatomy of a tool definition
-2. Naming and describing tools
-3. Input schema patterns
-4. Structured content vs. text content
-5. Tool annotations and safety
-6. Error handling
-7. Before/after: redesigning a messy toolset
-8. Testing tool selection in Claude and ChatGPT
+1. The three MCP primitives
+2. Notes as resources and a resource template
+3. One prompt, and why skills have taken over
+4. Telling clients when lists change
+5. Tool, resource or prompt?
+6. Testing in Claude and ChatGPT
 
 ## Prerequisites
 
-- [Step 1](../step-01-hello-world/)
+- [Step 2](../step-02-tool-design/)
 - The tools and accounts listed in the [main README](../README.md#prerequisites)
 
 ## Build it with Claude Code
@@ -78,73 +74,70 @@ We refactor the step 1 server into a small "notes" toolset (`list_notes`, `get_n
 
 Every step is built with **Claude in a thread of your bootcamp's Claude project**, working on your local clone (see [How we work](../README.md#how-we-work-local-first-human-in-the-loop)). Follow the instructions in order and paste each prompt into the thread. Read what Claude proposes before you approve it, because understanding the code is the point. Claude never commits or pushes: you review the changes, then commit and push them in GitHub Desktop. The prompts use Anthropic's `build-mcp-server` and `build-mcp-app` skills (see [Built-in skills](../README.md#built-in-skills)).
 
-**1. Start a new thread for this step in your bootcamp's Claude project, then copy your step 1 code into `step-02-tool-design/`.**
+**1. Start a new thread for this step in your bootcamp's Claude project, then copy your step 2 code into `step-03-resources-and-prompts/`.**
 
 ```text
-Copy my step-01 code into step-02-tool-design/ so I can build on it. Copy only the source and config files: skip README.md (this folder already has the bootcamp's README, which must not change), NOTES.md, node_modules/, .wrangler/, dist/ and .dev.vars. Then rename the Worker in the wrangler config to learn-mcp-step-02 so it deploys alongside my earlier steps instead of replacing them, run npm install, and confirm the project still builds.
+Copy my step-02 code into step-03-resources-and-prompts/ and set it up as a new step by following "Copying a step" in AGENTS.md, so it deploys as learn-mcp-step-03 with its own resources and my earlier steps keep working while they are graded. Before you create anything, list what you will copy, rename and create, and tell me anything I have to do by hand.
 ```
 
-**2. Review how the tools are defined today.**
+**2. Switch to plan mode and plan the change.**
 
 ```text
-Read the project in step-02-tool-design/ and summarize how the tools are defined today. Then use the build-mcp-server skill's tool-design guidance to list what makes a well-designed MCP tool.
+Read the build-mcp-server skill's resources-and-prompts reference and the MCP resources and prompts docs linked in this step. Explain the three MCP primitives and who controls each. Then plan how this notes server should expose notes as resources and offer one prompt, summarize_notes.
 ```
 
-**3. Build the notes toolset.**
+**3. Publish notes as resources.**
 
 ```text
-Replace the demo tools with a notes toolset: list_notes, get_note, create_note and delete_note. Store the notes in a Workers KV namespace bound as NOTES, not in the Worker's memory, and explain why memory would fail once the server is online. Give me the Wrangler command to create the namespace and add the binding to the wrangler config. Use precise input schemas (required fields, string limits, enums where it makes sense) and descriptions that tell the model when to use each tool.
+Expose each note as a resource with a note://{id} resource template, list them with resources/list, return the note text from resources/read, and send a list-changed notification (through the handler's notify controls) when a note is created or deleted. Explain why the notification only reaches clients with an open subscriptions/listen stream on the same handler, and why that is fine for this step. Then show me how to watch the notification arrive with two curl commands against npm run dev: one that holds a subscriptions/listen stream open, and one that creates a note while it is open.
 ```
 
-**4. Add structured output and annotations.**
+**4. Add a prompt.**
 
 ```text
-Make each tool return structured content alongside a short human-readable text summary. Add tool annotations: mark the read tools readOnlyHint and delete_note destructiveHint. Explain how Claude and ChatGPT use these hints.
+Add one prompt, summarize_notes, with an optional tag argument. Write its messages so they tell the model to use the notes tools and resources. Then explain in NOTES.md why MCP prompts are rarely used today, and how a skill served over MCP (step 10) differs: who picks it, when it loads, and why it works better across clients.
 ```
 
-**5. Make errors useful.**
+**5. Tool, resource or prompt?**
 
 ```text
-Review error handling. When a note isn't found or the input is invalid, return a clear, recoverable error message the model can act on instead of throwing.
+Review the whole server and, in NOTES.md, explain for each feature whether it is a tool, a resource or a prompt and why. Suggest anything that should move.
 ```
 
-**6. Compare a bad design with a good one.**
+**6. Deploy and test.**
 
 ```text
-Create a deliberately badly designed version of one tool in a separate file (vague name, loose schema, no description), and write a short markdown comparison explaining why the good version gets called correctly more often.
-```
-
-**7. Deploy and test tool selection.**
-
-```text
-Deploy, then give me five realistic prompts to try in Claude and ChatGPT that check the model picks the right notes tool each time.
+Deploy, then tell me how to attach a note as a resource and run the prompt in claude.ai, Claude Desktop and ChatGPT, and how to check with the MCP Inspector if a client doesn't show resources or prompts yet.
 ```
 
 ## Testing targets
 
 - claude.ai and Claude Desktop (primary)
 - ChatGPT (custom MCP server)
+- The MCP Inspector, for clients that don't show resources or prompts yet
 
 ## Submission checklist
 
 Submit through your **fork**, following [SUBMITTING.md](../SUBMITTING.md). ⛔ Do not open a pull request to the bootcamp repo.
 
 - [ ] Your fork is synced with the bootcamp repo
-- [ ] All code for this step is in `step-02-tool-design/` and pushed to your fork
+- [ ] All code for this step is in `step-03-resources-and-prompts/` and pushed to your fork
 - [ ] No secrets are committed (`.dev.vars.example` only)
 - [ ] The server is deployed to your own Cloudflare account and the `/mcp` URL works
 - [ ] It works in claude.ai or Claude Desktop
-- [ ] It works in ChatGPT (custom MCP server)
-- [ ] Screenshots are committed in this step's folder as `claude.png` and `chatgpt.png` (add more files if you need them, and crop out anything private), showing the model choosing the right notes tool in **Claude** and **ChatGPT**
+- [ ] It works in ChatGPT (custom MCP server), or your NOTES.md records how ChatGPT shows resources and prompts today
+- [ ] Screenshots are committed in this step's folder as `claude.png` and `chatgpt.png` (add more files if you need them, and crop out anything private), showing a note attached as a resource and a prompt being run in **Claude** and **ChatGPT** (or the MCP Inspector)
 - [ ] NOTES.md starts with this step's live `/mcp` URL
-- [ ] Tagged `step-02-done` and pushed (in GitHub Desktop: **History**, right-click the commit, **Create Tag…**, then **Push origin**)
+- [ ] **[Reflection](../docs/take-charge-of-your-own-learning.md#after-each-step-reflect):** `NOTES.md` ends with three lines in your own words: what you learned, what was hard and how you got past it, and what you will learn next on your own
+- [ ] Tagged `step-03-done` and pushed (in GitHub Desktop: **History**, right-click the commit, **Create Tag…**, then **Push origin**)
 - [ ] Submitted once through the [form](https://forms.gle/u1m8F7UjDJxk3J9M6), or your response there updated: fork URL, the last step you completed and its live server URL (see [SUBMITTING.md](../SUBMITTING.md#8-submit-your-work))
 
 ## References
 
-- [MCP specification](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
+- [MCP: Resources](https://modelcontextprotocol.io/specification/2026-07-28/server/resources)
+- [MCP: Prompts](https://modelcontextprotocol.io/specification/2026-07-28/server/prompts)
 - [Built-in skill: `build-mcp-server` (see `.claude/skills/`)](../.claude/skills/build-mcp-server/SKILL.md)
 
 ---
 
-← [Step 01: Hello World: A Minimal Remote MCP Server on Cloudflare](../step-01-hello-world/) · [Roadmap](../README.md#roadmap) · [Step 03: Resources and Prompts: The Other Two MCP Primitives](../step-03-resources-and-prompts/) →
+← [Step 02: Designing Good Tools](../step-02-tool-design/) · [Roadmap](../README.md#roadmap) · [Step 04: Adding Authorization with Better Auth and D1](../step-04-auth/) →
